@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useCallback } from "react";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
@@ -138,6 +138,155 @@ function parseAll(raw: string, msg: string): Result {
     post, reel, oferta, whatsapp,
     proximoPaso: getSection(raw, "Próximo Paso"),
   };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ImageBlock — generación de imagen con DALL-E 3
+// ─────────────────────────────────────────────────────────────────────────────
+
+type ImgStatus = "idle" | "loading" | "done" | "error";
+
+function ImageBlock({ meta }: { meta: Meta }) {
+  const [status, setStatus]   = useState<ImgStatus>("idle");
+  const [imgUrl, setImgUrl]   = useState<string>("");
+  const [errMsg, setErrMsg]   = useState<string>("");
+
+  const generate = useCallback(async () => {
+    setStatus("loading");
+    setErrMsg("");
+    try {
+      const res = await fetch("/api/image", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          negocio:   meta.negocio   ?? "negocio",
+          objetivo:  meta.objetivo  ?? "",
+          ubicacion: meta.ubicacion ?? "",
+        }),
+      });
+      const data = await res.json();
+      if (data.error) throw new Error(data.error);
+      setImgUrl(data.url);
+      setStatus("done");
+    } catch (e: unknown) {
+      setErrMsg(e instanceof Error ? e.message : "Error generando imagen");
+      setStatus("error");
+    }
+  }, [meta]);
+
+  async function download() {
+    try {
+      const blob = await fetch(imgUrl).then(r => r.blob());
+      const a    = document.createElement("a");
+      a.href     = URL.createObjectURL(blob);
+      a.download = "imagen-redes-sociales.png";
+      a.click();
+      URL.revokeObjectURL(a.href);
+    } catch {
+      window.open(imgUrl, "_blank");
+    }
+  }
+
+  return (
+    <div className="asset-block">
+      <div className="asset-header">
+        <span className="asset-label">🎨 Imagen para Redes Sociales</span>
+        {status === "done" && (
+          <button
+            onClick={download}
+            style={{
+              fontSize: 11, fontWeight: 600, padding: "5px 13px",
+              borderRadius: 8, border: "1px solid rgba(249,115,22,0.35)",
+              background: "rgba(249,115,22,0.10)", color: "#FB923C",
+              cursor: "pointer", fontFamily: "inherit", transition: "all 0.15s",
+            }}
+          >
+            Descargar ↓
+          </button>
+        )}
+      </div>
+
+      <div style={{ padding: "20px 22px" }}>
+        {/* Idle — botón para generar */}
+        {status === "idle" && (
+          <div style={{ textAlign: "center" }}>
+            <p style={{ fontSize: 12, color: "#475569", marginBottom: 14, lineHeight: 1.6 }}>
+              Genera una imagen optimizada para Instagram basada en tu negocio.
+            </p>
+            <button
+              onClick={generate}
+              style={{
+                background: "linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%)",
+                border: "none", borderRadius: 12, color: "#fff",
+                fontSize: 13, fontWeight: 600, padding: "11px 24px",
+                cursor: "pointer", fontFamily: "inherit",
+                boxShadow: "0 0 20px rgba(37,99,235,0.3)",
+                transition: "all 0.2s ease",
+              }}
+              onMouseOver={e => (e.currentTarget.style.transform = "translateY(-1px)")}
+              onMouseOut={e => (e.currentTarget.style.transform = "translateY(0)")}
+            >
+              ⚡ Generar Imagen con IA
+            </button>
+          </div>
+        )}
+
+        {/* Loading */}
+        {status === "loading" && (
+          <div style={{ textAlign: "center", padding: "24px 0" }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 10 }}>
+              <span className="dot dot-active" />
+              <span style={{ fontSize: 13, color: "#60A5FA" }}>
+                Generando imagen con DALL·E 3…
+              </span>
+            </div>
+            <p style={{ fontSize: 11, color: "#334155", marginTop: 10 }}>
+              Esto puede tomar unos segundos.
+            </p>
+          </div>
+        )}
+
+        {/* Done — mostrar imagen */}
+        {status === "done" && imgUrl && (
+          <div>
+            <img
+              src={imgUrl}
+              alt="Imagen generada para redes sociales"
+              style={{
+                width: "100%",
+                borderRadius: 12,
+                border: "1px solid rgba(37,99,235,0.2)",
+                display: "block",
+              }}
+            />
+            <p style={{ fontSize: 11, color: "#334155", marginTop: 10, textAlign: "center" }}>
+              1024×1024 · Optimizada para Instagram
+            </p>
+          </div>
+        )}
+
+        {/* Error */}
+        {status === "error" && (
+          <div style={{ textAlign: "center" }}>
+            <p style={{ fontSize: 13, color: "#F87171", marginBottom: 12 }}>
+              {errMsg}
+            </p>
+            <button
+              onClick={generate}
+              style={{
+                border: "1px solid rgba(248,113,113,0.3)", borderRadius: 10,
+                background: "rgba(248,113,113,0.08)", color: "#F87171",
+                fontSize: 12, fontWeight: 600, padding: "8px 18px",
+                cursor: "pointer", fontFamily: "inherit",
+              }}
+            >
+              Intentar de nuevo
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -543,6 +692,7 @@ function PhaseDone({ result, onReset }: { result: Result; onReset: () => void })
             {tab === "contenido" && (<>
               <AssetBlock label="Post para Instagram / Facebook" content={result.post} />
               <AssetBlock label="Guion de Reel"                  content={result.reel} />
+              <ImageBlock meta={result.meta} />
             </>)}
             {tab === "captacion" && <AssetBlock label="Oferta de Captación" content={result.oferta}   />}
             {tab === "ventas"    && <AssetBlock label="Mensaje de WhatsApp"  content={result.whatsapp} />}
