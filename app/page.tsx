@@ -261,7 +261,7 @@ function ImageBlock({ meta }: { meta: Meta }) {
             <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 10 }}>
               <span className="dot dot-active" />
               <span style={{ fontSize: 13, color: "#60A5FA" }}>
-                Generando imagen con DALL·E 3…
+                Generando imagen con IA…
               </span>
             </div>
             <p style={{ fontSize: 11, color: "#334155", marginTop: 10 }}>
@@ -285,6 +285,14 @@ function ImageBlock({ meta }: { meta: Meta }) {
             />
             <p style={{ fontSize: 11, color: "#334155", marginTop: 10, textAlign: "center" }}>
               1024×1024 · Optimizada para Instagram
+            </p>
+            {/* Hint para guardar en móvil */}
+            <p style={{
+              fontSize: 11, color: "#475569", marginTop: 8, textAlign: "center",
+              lineHeight: 1.5, padding: "8px 12px",
+              background: "rgba(37,99,235,0.06)", borderRadius: 8,
+            }}>
+              📱 Para guardar en Fotos: mantén presionada la imagen y elige <strong>Guardar en Fotos</strong>.
             </p>
           </div>
         )}
@@ -501,13 +509,7 @@ function PhaseCollecting({ initialMsg, detected, onComplete }: {
   function pick(key: keyof Collected, value: string) {
     const next = { ...collected, [key]: value };
     setCollected(next);
-
-    // ¿Están todos los grupos visibles ya seleccionados?
-    const allFilled = groups.every(g => !!next[g.key]);
-    if (allFilled) {
-      // Pequeño delay para que el usuario vea la selección antes de ir a loading
-      setTimeout(() => onComplete(next), 320);
-    }
+    // No auto-submit: el usuario debe presionar "Activar Equipo →"
   }
 
   return (
@@ -608,7 +610,19 @@ const TABS: { key: Tab; label: string }[] = [
   { key: "ventas",    label: "💰 Ventas"    },
 ];
 
-function PhaseDone({ result, onReset }: { result: Result; onReset: () => void }) {
+const QUICK_OPTIONS = [
+  "Crear contenido",
+  "Captar clientes",
+  "Vender por WhatsApp",
+  "Automatizar atención",
+  "Todo lo anterior",
+];
+
+function PhaseDone({ result, onReset, onQuickOption }: {
+  result: Result;
+  onReset: () => void;
+  onQuickOption: (opt: string) => void;
+}) {
   const [pasos, setPasos] = useState<Paso[]>(result.pasos);
   const [tab,   setTab]   = useState<Tab>("contenido");
 
@@ -652,13 +666,26 @@ function PhaseDone({ result, onReset }: { result: Result; onReset: () => void })
         </div>
       )}
 
-      {/* ── Fallback: si el parsing falló, mostrar texto crudo ── */}
+      {/* ── Fallback: el AI hizo una pregunta — mostrar opciones rápidas ── */}
       {!result.diagnostico && !result.oportunidad && result.pasos.length === 0 && (
         <Card delay={100} style={{ padding: "26px 30px" }}>
-          <SectionLabel icon="◆" text="Resultado del Director IA" />
-          <p style={{ fontSize: 14, color: "#CBD5E1", lineHeight: 1.85, whiteSpace: "pre-wrap" }}>
-            {result.rawText}
+          <SectionLabel icon="◆" text="El Director IA necesita más info" />
+          {result.rawText && (
+            <p style={{ fontSize: 14, color: "#CBD5E1", lineHeight: 1.85, marginBottom: 20 }}>
+              {result.rawText}
+            </p>
+          )}
+          <p style={{ fontSize: 12, color: "#64748B", marginBottom: 14, fontWeight: 600,
+            textTransform: "uppercase", letterSpacing: "0.06em" }}>
+            ¿Qué quieres lograr?
           </p>
+          <div className="select-options">
+            {QUICK_OPTIONS.map(opt => (
+              <button key={opt} className="select-btn" onClick={() => onQuickOption(opt)}>
+                {opt}
+              </button>
+            ))}
+          </div>
         </Card>
       )}
 
@@ -708,6 +735,12 @@ function PhaseDone({ result, onReset }: { result: Result; onReset: () => void })
         </Card>
       )}
 
+      {/* Imagen — tarjeta fija, fuera de los tabs, siempre visible */}
+      <Card delay={240} style={{ padding: "26px 30px" }}>
+        <SectionLabel icon="🎨" text="Imagen para Redes Sociales" />
+        <ImageBlock meta={result.meta} />
+      </Card>
+
       {/* Activos */}
       {(result.post || result.reel || result.oferta || result.whatsapp) && (
         <Card delay={250} style={{ padding: "26px 30px" }}>
@@ -726,7 +759,6 @@ function PhaseDone({ result, onReset }: { result: Result; onReset: () => void })
             {tab === "contenido" && (<>
               <AssetBlock label="Post para Instagram / Facebook" content={result.post} />
               <AssetBlock label="Guion de Reel"                  content={result.reel} />
-              <ImageBlock meta={result.meta} />
             </>)}
             {tab === "captacion" && <AssetBlock label="Oferta de Captación" content={result.oferta}   />}
             {tab === "ventas"    && <AssetBlock label="Mensaje de WhatsApp"  content={result.whatsapp} />}
@@ -840,6 +872,16 @@ export default function Home() {
     setDetected({});
     setFinalMsg("");
     setResult(null);
+    // El estado de ImageBlock, tab y pasos vive en PhaseDone
+    // y se destruye automáticamente al desmontar el componente.
+  }
+
+  function handleQuickOption(opt: string) {
+    // Combina el mensaje original con la opción elegida y relanza
+    const combined = `${finalMsg} Específicamente quiero: ${opt}.`;
+    setPhase("loading");
+    setResult(null);
+    callAI(combined, initialMsg);
   }
 
   return (
@@ -863,7 +905,7 @@ export default function Home() {
       )}
 
       {phase === "done" && result && (
-        <PhaseDone result={result} onReset={reset} />
+        <PhaseDone result={result} onReset={reset} onQuickOption={handleQuickOption} />
       )}
     </div>
   );
