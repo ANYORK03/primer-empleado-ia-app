@@ -80,10 +80,25 @@ function normalize(text: string): string {
 }
 
 function getSection(text: string, header: string): string {
-  const t = normalize(text);
-  // Flexible: acepta ## con o sin espacio, case-insensitive, no requiere \s después de ##
-  const re = new RegExp(`##\\s*${header}\\s*\\n([\\s\\S]+?)(?=\\n##|$)`, "i");
-  return t.match(re)?.[1]?.trim() ?? "";
+  const t   = normalize(text);
+  const esc = header.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+  // Intento 1: ## Header  (formato markdown estándar)
+  const re1 = new RegExp(`##\\s*${esc}\\s*\\n([\\s\\S]+?)(?=\\n##|$)`, "i");
+  const m1  = t.match(re1);
+  if (m1?.[1]?.trim()) return m1[1].trim();
+
+  // Intento 2: **Header**  (el AI a veces usa negrita en lugar de heading)
+  const re2 = new RegExp(`\\*\\*\\s*${esc}\\s*\\*\\*\\s*\\n([\\s\\S]+?)(?=\\n\\*\\*|\\n##|$)`, "i");
+  const m2  = t.match(re2);
+  if (m2?.[1]?.trim()) return m2[1].trim();
+
+  // Intento 3: Header sin marcador, seguido de salto de línea y contenido
+  const re3 = new RegExp(`^\\s*${esc}\\s*\\n([\\s\\S]+?)(?=\\n[A-ZÁÉÍÓÚÑ][^\\n]*\\n|$)`, "im");
+  const m3  = t.match(re3);
+  if (m3?.[1]?.trim()) return m3[1].trim();
+
+  return "";
 }
 function extractChunkContent(chunk: string): string {
   return chunk.split("\n")
