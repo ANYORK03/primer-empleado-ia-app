@@ -19,6 +19,7 @@ interface Result {
   oferta:      string;
   whatsapp:    string;
   proximoPaso: string;
+  rawText:     string;   // fallback si el parsing falla
 }
 
 // Información recopilada en la fase de selección
@@ -74,9 +75,15 @@ function buildPrompt(initial: string, c: Collected): string {
 // Parsing helpers  (sin cambios)
 // ─────────────────────────────────────────────────────────────────────────────
 
+function normalize(text: string): string {
+  return text.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+}
+
 function getSection(text: string, header: string): string {
-  const re = new RegExp(`##\\s*${header}\\s*\\n([\\s\\S]+?)(?=\\n##\\s|$)`);
-  return text.match(re)?.[1]?.trim() ?? "";
+  const t = normalize(text);
+  // Flexible: acepta ## con o sin espacio, case-insensitive, no requiere \s después de ##
+  const re = new RegExp(`##\\s*${header}\\s*\\n([\\s\\S]+?)(?=\\n##|$)`, "i");
+  return t.match(re)?.[1]?.trim() ?? "";
 }
 function extractChunkContent(chunk: string): string {
   return chunk.split("\n")
@@ -127,16 +134,18 @@ function extractMeta(msg: string, oportunidad: string): Meta {
   };
 }
 function parseAll(raw: string, msg: string): Result {
-  const activosSection = getSection(raw, "Activos Listos Para Usar");
+  const t             = normalize(raw);
+  const activosSection = getSection(t, "Activos Listos Para Usar");
   const { post, reel, oferta, whatsapp } = parseActivos(activosSection);
-  const oportunidad = getSection(raw, "Oportunidad");
+  const oportunidad   = getSection(t, "Oportunidad");
   return {
-    meta: extractMeta(msg, oportunidad),
-    diagnostico: getSection(raw, "Diagnóstico"),
+    meta:        extractMeta(msg, oportunidad),
+    diagnostico: getSection(t, "Diagnóstico"),
     oportunidad,
-    pasos:       parseSteps(getSection(raw, "Plan de Acción")),
+    pasos:       parseSteps(getSection(t, "Plan de Acción")),
     post, reel, oferta, whatsapp,
-    proximoPaso: getSection(raw, "Próximo Paso"),
+    proximoPaso: getSection(t, "Próximo Paso"),
+    rawText:     t,
   };
 }
 
@@ -626,6 +635,16 @@ function PhaseDone({ result, onReset }: { result: Result; onReset: () => void })
             </div>
           ))}
         </div>
+      )}
+
+      {/* ── Fallback: si el parsing falló, mostrar texto crudo ── */}
+      {!result.diagnostico && !result.oportunidad && result.pasos.length === 0 && (
+        <Card delay={100} style={{ padding: "26px 30px" }}>
+          <SectionLabel icon="◆" text="Resultado del Director IA" />
+          <p style={{ fontSize: 14, color: "#CBD5E1", lineHeight: 1.85, whiteSpace: "pre-wrap" }}>
+            {result.rawText}
+          </p>
+        </Card>
       )}
 
       {/* Diagnóstico */}
