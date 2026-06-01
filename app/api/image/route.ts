@@ -4,58 +4,61 @@ const client = new OpenAI({
   apiKey: process.env.OPENAI_API_KEY,
 });
 
-function buildDallePrompt(negocio: string, objetivo: string, ubicacion: string): string {
-  const businessLower = negocio.toLowerCase();
+function buildImagePrompt(negocio: string, objetivo: string, ubicacion: string): string {
+  const lower = negocio.toLowerCase();
 
-  // Determinar el tipo de negocio para guiar el estilo visual
-  let context = negocio;
-  let style = "professional, modern, vibrant colors";
+  let style = "professional, modern, vibrant colors, clean composition";
 
-  if (/barber|corte|cabello/.test(businessLower)) {
-    style = "modern barbershop, clean aesthetic, sharp lines, dark background with warm lighting";
-  } else if (/restaurante|comida|food|cocina/.test(businessLower)) {
+  if (/barber|corte|cabello/.test(lower)) {
+    style = "modern barbershop aesthetic, sharp lines, warm lighting, dark background";
+  } else if (/restaurante|comida|food|cocina/.test(lower)) {
     style = "appetizing food photography, warm tones, restaurant ambiance";
-  } else if (/coach|mentor|negocio|emprendedor/.test(businessLower)) {
-    style = "professional business, confident person, modern office, clean minimalist";
-  } else if (/salon|belleza|spa|nail/.test(businessLower)) {
-    style = "elegant beauty salon, soft lighting, luxury aesthetic, pink and gold tones";
-  } else if (/gym|fitness|entrenamiento/.test(businessLower)) {
-    style = "dynamic fitness, energetic, strong athlete, modern gym equipment";
-  } else if (/dental|dentista/.test(businessLower)) {
-    style = "clean dental office, professional, white and blue tones, trustworthy";
-  } else if (/tienda|store|boutique/.test(businessLower)) {
-    style = "modern retail store, product display, clean and organized";
+  } else if (/coach|mentor|negocio|emprendedor/.test(lower)) {
+    style = "professional business, confident energy, modern minimalist";
+  } else if (/salon|belleza|spa|nail/.test(lower)) {
+    style = "elegant beauty aesthetic, soft lighting, luxury pink and gold tones";
+  } else if (/gym|fitness|entrenamiento/.test(lower)) {
+    style = "dynamic fitness energy, strong athlete, modern gym";
+  } else if (/dental|dentista/.test(lower)) {
+    style = "clean professional dental office, white and blue tones, trustworthy";
+  } else if (/tienda|store|boutique/.test(lower)) {
+    style = "modern retail, clean product display, organized";
   }
 
-  const locationNote = ubicacion && ubicacion !== "—"
-    ? ` targeting the ${ubicacion} market`
-    : "";
+  const locationNote = ubicacion && ubicacion !== "—" ? ` for the ${ubicacion} market` : "";
+  const goalNote     = objetivo ? ` focused on ${objetivo.toLowerCase()}` : "";
 
-  const goalNote = objetivo
-    ? ` with a focus on ${objetivo.toLowerCase()}`
-    : "";
-
-  return `Social media marketing image for a ${context}${locationNote}${goalNote}. Style: ${style}. Square format optimized for Instagram. High quality, photorealistic, professional marketing photography. No text or words in the image.`;
+  return `Social media marketing image for a ${negocio}${locationNote}${goalNote}. Style: ${style}. Square format optimized for Instagram. High quality, photorealistic, professional marketing photography. No text or words in the image.`;
 }
 
 export async function POST(request: Request) {
   try {
     const { negocio = "negocio", objetivo = "", ubicacion = "" } = await request.json();
 
-    const prompt = buildDallePrompt(negocio, objetivo, ubicacion);
+    const prompt = buildImagePrompt(negocio, objetivo, ubicacion);
 
     const response = await client.images.generate({
-      model: "dall-e-3",
+      model: "gpt-image-1",
       prompt,
       n: 1,
       size: "1024x1024",
-      quality: "standard",
     });
 
-    const url = response.data[0]?.url;
-    if (!url) throw new Error("No image URL returned");
+    const imageData = response.data[0];
+    if (!imageData) throw new Error("No image data returned");
 
-    return Response.json({ url, prompt });
+    // gpt-image-1 devuelve b64_json
+    if (imageData.b64_json) {
+      const dataUrl = `data:image/png;base64,${imageData.b64_json}`;
+      return Response.json({ url: dataUrl });
+    }
+
+    // fallback: url directa (por si acaso)
+    if (imageData.url) {
+      return Response.json({ url: imageData.url });
+    }
+
+    throw new Error("No se pudo obtener la imagen de la respuesta");
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "Error generando imagen";
     return Response.json({ error: message }, { status: 500 });
